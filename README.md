@@ -17,6 +17,7 @@ The helm chart is built to run the container with `readOnlyRootFilesystem` enabl
 ### Automated Updates and Release PRs
 * Renovate (`renovate.json` with `# renovate:` annotations in `variants/base/env`, `variants/internal/env`, and `.env.sample`) monitors upstream `keycloak/keycloak` GitHub releases and opens PRs against `main`.
 * When releasable commits are merged into `main`, `.github/workflows/release-pr.yaml` automatically opens or updates a `main` -> `release` PR.
+* `.github/workflows/release-pr.yaml` authenticates using the `DBP_BOT_TOKEN` repository secret (a `dbp-bot` fine-grained PAT scoped to `dbp-keycloak` with `Contents: Read` and `Pull requests: Read and write`), because org-level Actions workflow permissions disallow `GITHUB_TOKEN` from creating PRs.
 * Merging that PR (using a regular merge, not squash) triggers `.github/workflows/release.yml`, publishing `<keycloak-version>-<git-tag>` images and the `<git-tag>` Helm chart so downstream Dependabot consumers pick up the new release.
 
 ## Configuration Options
