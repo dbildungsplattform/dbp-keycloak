@@ -38,11 +38,18 @@ jobs:
             exit 0
           fi
 
-          EXISTING_PR=$(gh pr list --base release --head main --state open --json number --jq '.[0].number // empty')
+          EXISTING_PR=$(
+            gh pr list --base release --head main --state open \
+              --json number --jq '.[0].number // empty'
+          )
 
-          HAS_RELEASABLE=$(git log --no-merges --format='%s%n%b' origin/release..origin/main | grep -E -c '^((feat|fix|perf|revert)(\([^)]*\))?!?:|[a-z]+(\([^)]*\))?!:|BREAKING[ -]CHANGE:)' || true)
+          RELEASE_REGEX='^((feat|fix|perf|revert)(\([^)]*\))?!?:|[a-z]+(\([^)]*\))?!:|BREAKING[ -]CHANGE:)'
+          HAS_RELEASABLE=$(
+            git log --no-merges --format='%s%n%b' origin/release..origin/main \
+              | grep -E -c "$RELEASE_REGEX" || true
+          )
           if [ "$HAS_RELEASABLE" -eq 0 ] && [ -z "$EXISTING_PR" ]; then
-            echo "No semantic-release triggering commits on main compared to release; skipping release PR creation."
+            echo "No semantic-release triggering commits on main compared to release; skipping."
             exit 0
           fi
 
@@ -65,10 +72,16 @@ jobs:
             echo ""
             echo "---"
             echo ""
-            echo "Merging this PR triggers \`.github/workflows/release.yml\` (semantic-release, versioned container images \`<KEYCLOAK_VERSION>-<git-tag>\`, and Helm chart \`<git-tag>\`)."
+            printf '%s\n' \
+              "Merging this PR triggers \`.github/workflows/release.yml\`" \
+              "(semantic-release, versioned container images" \
+              "\`<KEYCLOAK_VERSION>-<git-tag>\`, and Helm chart \`<git-tag>\`)."
             echo ""
             echo "> [!IMPORTANT]"
-            echo "> Use a regular **Merge pull request** (do not squash-merge) so \`main\` and \`release\` stay aligned and \`semantic-release\` sees all conventional commits."
+            printf '%s\n' \
+              "> Use a regular **Merge pull request** (do not squash-merge)" \
+              "> so \`main\` and \`release\` stay aligned and \`semantic-release\`" \
+              "> sees all conventional commits."
           } > "$BODY_FILE"
 
           if [ -n "$EXISTING_PR" ]; then
