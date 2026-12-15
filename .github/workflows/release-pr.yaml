@@ -1,0 +1,83 @@
+name: Create Release PR
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  create_or_update_release_pr:
+    name: Create or Update Release PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Create or update main to release PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          git fetch origin main release
+
+          COMMIT_COUNT=$(git rev-list --count origin/release..origin/main)
+          if [ "$COMMIT_COUNT" -eq 0 ]; then
+            echo "No new commits on main compared to release."
+            exit 0
+          fi
+
+          EXISTING_PR=$(gh pr list --base release --head main --state open --json number --jq '.[0].number // empty')
+
+          HAS_RELEASABLE=$(git log --no-merges --format='%s%n%b' origin/release..origin/main | grep -E -c '^((feat|fix|perf|revert)(\([^)]*\))?!?:|[a-z]+(\([^)]*\))?!:|BREAKING[ -]CHANGE:)' || true)
+          if [ "$HAS_RELEASABLE" -eq 0 ] && [ -z "$EXISTING_PR" ]; then
+            echo "No semantic-release triggering commits on main compared to release; skipping release PR creation."
+            exit 0
+          fi
+
+          BASE_KEYCLOAK_VERSION=$( (source variants/base/env && echo "${KEYCLOAK_VERSION:-}") )
+          INTERNAL_KEYCLOAK_VERSION=$( (source variants/internal/env && echo "${KEYCLOAK_VERSION:-}") )
+
+          BODY_FILE=$(mktemp)
+          trap 'rm -f "$BODY_FILE"' EXIT
+
+          {
+            echo "## Release Summary"
+            echo ""
+            echo "- \`variants/base/env\` \`KEYCLOAK_VERSION\`: \`${BASE_KEYCLOAK_VERSION}\`"
+            echo "- \`variants/internal/env\` \`KEYCLOAK_VERSION\`: \`${INTERNAL_KEYCLOAK_VERSION}\`"
+            echo ""
+            echo "## Unreleased Commits (\`release..main\`)"
+            echo ""
+            git log --no-merges --pretty=format:'- %h %s' origin/release..origin/main
+            echo ""
+            echo ""
+            echo "---"
+            echo ""
+            echo "Merging this PR triggers \`.github/workflows/release.yml\` (semantic-release, versioned container images \`<KEYCLOAK_VERSION>-<git-tag>\`, and Helm chart \`<git-tag>\`)."
+            echo ""
+            echo "> [!IMPORTANT]"
+            echo "> Use a regular **Merge pull request** (do not squash-merge) so \`main\` and \`release\` stay aligned and \`semantic-release\` sees all conventional commits."
+          } > "$BODY_FILE"
+
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --body-file "$BODY_FILE"
+            echo "Updated existing release PR #${EXISTING_PR}."
+          else
+            gh pr create \
+              --base release \
+              --head main \
+              --title "Merge branch 'main' into release" \
+              --body-file "$BODY_FILE"
+          fi
