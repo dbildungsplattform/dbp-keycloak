@@ -1,3 +1,26 @@
 {
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json"
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update KEYCLOAK_VERSION in variant env files",
+      "managerFilePatterns": [
+        "/^variants/.+/env$/"
+      ],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\r?\\nKEYCLOAK_VERSION=[\"']?(?<currentValue>[^\"'\\s]+)[\"']?"
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Ensure Keycloak updates use conventional fix commits so semantic-release and release-pr trigger",
+      "matchDepNames": [
+        "keycloak/keycloak"
+      ],
+      "semanticCommits": "enabled",
+      "semanticCommitType": "fix",
+      "semanticCommitScope": "deps"
+    }
+  ]
 }

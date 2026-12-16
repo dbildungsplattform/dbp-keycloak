@@ -9,10 +9,16 @@ The helm chart is built to run the container with `readOnlyRootFilesystem` enabl
 ## Pipeline Build and Configuration
 * The keycloak version can be provided separetely for every variant in the file `variants/<KEYCLOAK_VARIANT>/env` - if the version is not set, the default version provided in `variants/base/env` is used
 * Versioning of the releases:
-  * A new release can be triggered by pushing to the release branch
+  * A new release can be triggered by pushing to the `release` branch
   * The new version is generated based on conventional commits and a GitHub release and tag are created automatically
   * Helm chart version: `<git-tag>` (app version is not set)
   * image: `<keycloak-version>-<git-tag>` and `latest`
+
+### Automated Updates and Release PRs
+* Renovate (`renovate.json` with `# renovate:` annotations in `variants/*/env` (by default `variants/base/env`) and `.env.sample`) monitors upstream `keycloak/keycloak` GitHub releases and opens PRs against `main`.
+* When releasable commits are merged into `main`, `.github/workflows/release-pr.yaml` automatically opens or updates a `main` -> `release` PR.
+* `.github/workflows/release-pr.yaml` authenticates using the `DBP_BOT_TOKEN` repository secret (a `dbp-bot` fine-grained PAT scoped to `dbp-keycloak` with `Contents: Read` and `Pull requests: Read and write`), because org-level Actions workflow permissions disallow `GITHUB_TOKEN` from creating PRs.
+* Merging that PR (using a regular merge, not squash) triggers `.github/workflows/release.yml`, publishing `<keycloak-version>-<git-tag>` images and the `<git-tag>` Helm chart so downstream Dependabot consumers pick up the new release.
 
 ## Configuration Options
 

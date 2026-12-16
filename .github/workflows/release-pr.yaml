@@ -1,0 +1,105 @@
+name: Create Release PR
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: release-pr
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  create_or_update_release_pr:
+    name: Create or Update Release PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Create or update main to release PR
+        env:
+          GH_TOKEN: ${{ secrets.DBP_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::Repository secret DBP_BOT_TOKEN is not set."
+            exit 1
+          fi
+
+          git fetch origin main release
+
+          COMMIT_COUNT=$(git rev-list --count origin/release..origin/main)
+          if [ "$COMMIT_COUNT" -eq 0 ]; then
+            echo "No new commits on main compared to release."
+            exit 0
+          fi
+
+          EXISTING_PR=$(
+            gh pr list --base release --head main --state open \
+              --json number --jq '.[0].number // empty'
+          )
+
+          RELEASE_REGEX='^((feat|fix|perf|revert)(\([^)]*\))?!?:|[a-z]+(\([^)]*\))?!:|BREAKING[ -]CHANGE:)'
+          HAS_RELEASABLE=$(
+            git log --format='%s%n%b' origin/release..origin/main \
+              | grep -E -c "$RELEASE_REGEX" || true
+          )
+          if [ "$HAS_RELEASABLE" -eq 0 ] && [ -z "$EXISTING_PR" ]; then
+            echo "No semantic-release triggering commits on main compared to release; skipping."
+            exit 0
+          fi
+
+          BASE_KEYCLOAK_VERSION=$( (source variants/base/env && echo "${KEYCLOAK_VERSION:-}") )
+
+          BODY_FILE=$(mktemp)
+          trap 'rm -f "$BODY_FILE"' EXIT
+
+          {
+            echo "## Release Summary"
+            echo ""
+            echo "- \`variants/base/env\` (default for variants without override): \`${BASE_KEYCLOAK_VERSION}\`"
+            for env_file in variants/*/env; do
+              [ "$env_file" = "variants/base/env" ] && continue
+              if grep -q '^KEYCLOAK_VERSION=' "$env_file"; then
+                VARIANT_VERSION=$( (source "$env_file" && echo "${KEYCLOAK_VERSION:-}") )
+                echo "- \`${env_file}\`: \`${VARIANT_VERSION}\`"
+              fi
+            done
+            echo ""
+            echo "## Unreleased Commits (\`release..main\`)"
+            echo ""
+            git log --no-merges --pretty=format:'- %h %s' origin/release..origin/main
+            echo ""
+            echo ""
+            echo "---"
+            echo ""
+            printf '%s\n' \
+              "Merging this PR triggers \`.github/workflows/release.yml\`" \
+              "(semantic-release, versioned container images" \
+              "\`<KEYCLOAK_VERSION>-<git-tag>\`, and Helm chart \`<git-tag>\`)."
+            echo ""
+            echo "> [!IMPORTANT]"
+            printf '%s\n' \
+              "> Use a regular **Merge pull request** (do not squash-merge)" \
+              "> so \`main\` and \`release\` stay aligned and \`semantic-release\`" \
+              "> sees all conventional commits."
+          } > "$BODY_FILE"
+
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --body-file "$BODY_FILE"
+            echo "Updated existing release PR #${EXISTING_PR}."
+          else
+            gh pr create \
+              --base release \
+              --head main \
+              --title "Merge branch 'main' into release" \
+              --body-file "$BODY_FILE"
+          fi
