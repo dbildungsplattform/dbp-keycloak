@@ -189,7 +189,7 @@ jobs:
 
 
   scan:
-    uses: dBildungsplattform/dbp-github-workflows/.github/workflows/check-helm-kics.yaml@c3bea3c4173b08f8d0569d1fcbe232dbf323bb8c # 8.3.1
+    uses: dBildungsplattform/dbp-github-workflows/.github/workflows/check-helm-kics.yaml@d8a263ee64800c288ed8d6cb0bd5b16dcbe65f99 # 8.7.1
     permissions:
       contents: read
   helm_release_sha:
