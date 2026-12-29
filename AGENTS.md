@@ -43,7 +43,7 @@ When changing a variant:
 
 - Keep `KEYCLOAK_VERSION` and its `renovate` comment in the variant `env` file when the
   version is managed by Renovate.
-- Place variant-only runtime content under `variants/&lt;variant&gt;/files/`.
+- Place variant-only runtime content under `variants/<variant>/files/`.
 - Preserve the variant name passed to `KEYCLOAK_VARIANT` consistently in Docker,
   Compose, workflows, and documentation.
 - Verify that base files remain included and that variant files are not accidentally
